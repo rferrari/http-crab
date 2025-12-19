@@ -1,9 +1,10 @@
 [package]
-name = "http-proxy"
+name = "http-server"
 version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+dotenvy = "0.15"
 tokio = { version = "1", features = ["full"] }
 hyper = { version = "0.14", features = ["full"] }
 hyper-tls = "0.5"

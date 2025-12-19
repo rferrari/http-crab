@@ -1,8 +1,9 @@
 use hyper::{
     service::{make_service_fn, service_fn},
-    Body, Request, Response, Server,
+    Uri, Body, Request, Response, Server,
 };
 use std::{
+    env,
     convert::Infallible,
     net::SocketAddr,
     sync::{
@@ -12,6 +13,10 @@ use std::{
 };
 use tokio::sync::Semaphore;
 use tracing::info;
+
+// use tokio::fs;
+// use hyper::header::CONTENT_TYPE;
+
 
 /*
     ===========================
@@ -38,18 +43,6 @@ const MAX_IN_FLIGHT: usize = 100;
     - Simulate real I/O (DB, HTTP, disk, etc.)
 */
 const WORK_DELAY_MS: u64 = 5;
-
-fn render_metrics(metrics: &Metrics) -> String {
-    let in_flight = metrics.in_flight.load(Ordering::Relaxed);
-    let completed = metrics.completed.load(Ordering::Relaxed);
-
-    format!(
-        "http_in_flight {}\nhttp_requests_total {}\n",
-        in_flight,
-        completed
-    )
-}
-
 
 /*
     ===========================
@@ -107,6 +100,51 @@ impl Drop for InFlightGuard {
     }
 }
 
+fn parse_target() -> (Uri, SocketAddr) {
+    // Read URL from env
+    let uri: Uri = dbg!(
+        env::var("TARGET_URL")
+            .expect("TARGET_URL not set")
+            .parse()
+            .expect("TARGET_URL must be a valid URI")
+    );
+
+    // Extract host
+    let host = uri
+        .host()
+        .expect("TARGET_URL must include a host");
+
+    // Extract port (or default based on scheme)
+    let port = uri.port_u16().unwrap_or_else(|| {
+        match uri.scheme_str() {
+            Some("https") => 443,
+            Some("http") => 80,
+            _ => panic!("Unsupported URI scheme"),
+        }
+    });
+
+    // Build SocketAddr
+    let addr: SocketAddr = format!("{host}:{port}")
+        .parse()
+        .expect("Invalid host or port");
+
+    dbg!(&addr);
+
+    (uri, addr)
+}
+
+
+fn render_metrics(metrics: &Metrics) -> String {
+    let in_flight = metrics.in_flight.load(Ordering::Relaxed);
+    let completed = metrics.completed.load(Ordering::Relaxed);
+
+    format!(
+        "http_in_flight {}\nhttp_requests_total {}\n",
+        in_flight,
+        completed
+    )
+}
+
 /*
     ===========================
     REQUEST HANDLER
@@ -127,6 +165,28 @@ async fn handler(
         return Ok(Response::new(Body::from(body)));
     }
 
+    // Serve HTML at /
+    if req.uri().path() == "/" {
+        match tokio::fs::read_to_string("www/index.html").await {
+            Ok(html) => {
+                let mut resp = Response::new(Body::from(html));
+                resp.headers_mut().insert(
+                    hyper::header::CONTENT_TYPE,
+                    hyper::header::HeaderValue::from_static("text/html; charset=utf-8"),
+                );
+                return Ok(resp);
+            }
+            Err(_) => {
+                return Ok(
+                    Response::builder()
+                        .status(500)
+                        .body(Body::from("Failed to load HTML"))
+                        .unwrap()
+                );
+            }
+        }
+    }
+    
     /*
         --------------------------------
         SEMAPHORE = CONCURRENCY LIMIT
@@ -197,6 +257,8 @@ async fn handler(
 
 #[tokio::main]
 async fn main() {
+    dotenvy::dotenv().ok();
+
     /*
         Initializes structured logging.
 
@@ -289,7 +351,8 @@ async fn main() {
         HTTP SERVER SETUP
         --------------------------------
     */
-    let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
+    // let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
+    let (uri, addr) = parse_target();
 
     /*
         make_service_fn is called per connection.
@@ -311,7 +374,7 @@ async fn main() {
         }
     });
 
-    info!("listening on http://{}", addr);
+    info!("listening on {}", uri);
 
     let server = Server::bind(&addr).serve(make_svc);
 
