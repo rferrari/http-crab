@@ -1,4 +1,4 @@
-# HTTP Proxy
+# HTTP Server
 
 This is a simple HTTP server written in Rust using the `hyper` library. It includes a basic load testing utility to benchmark the server's performance.
 
@@ -18,8 +18,8 @@ This is a simple HTTP server written in Rust using the `hyper` library. It inclu
 
 1.  Clone the repository:
     ```bash
-    git clone https://github.com/your-username/http-proxy.git
-    cd http-proxy
+    git clone https://github.com/rferrari/http-crab.git
+    cd http-server
     ```
 2.  Run the server:
     ```bash
