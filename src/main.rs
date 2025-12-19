@@ -6,6 +6,10 @@ use std::{convert::Infallible, net::SocketAddr};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tracing::info;
+use tokio::sync::Semaphore;
+
+const MAX_IN_FLIGHT: usize = 100;
+
 
 #[derive(Clone)]
 struct Metrics {
@@ -15,8 +19,13 @@ struct Metrics {
 
 async fn handler(
     _req: Request<Body>,
+    semaphore: Arc<Semaphore>,
     metrics: Metrics,
 ) -> Result<Response<Body>, Infallible> {
+    
+    // wait until a slot is available
+    let _permit = semaphore.acquire().await.unwrap();
+
     // request starts
     metrics.in_flight.fetch_add(1, Ordering::Relaxed);
 
@@ -35,16 +44,18 @@ async fn handler(
 
 #[tokio::main]
 async fn main() {
+    tracing_subscriber::fmt::init();
+
+    let semaphore = Arc::new(Semaphore::new(MAX_IN_FLIGHT));
+
     let metrics = Metrics {
         in_flight: Arc::new(AtomicUsize::new(0)),
         completed: Arc::new(AtomicU64::new(0)),
     };
-
     let metrics_clone = metrics.clone();
 
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
-
         let mut last_completed = 0u64;
 
         loop {
@@ -66,17 +77,17 @@ async fn main() {
     });
 
 
-
-    tracing_subscriber::fmt::init();
+    
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
 
     let make_svc = make_service_fn(move |_| {
         let metrics = metrics.clone();
+        let semaphore = semaphore.clone();
 
         async move {
             Ok::<_, Infallible>(service_fn(move |req| {
-                handler(req, metrics.clone())
+                handler(req, semaphore.clone(), metrics.clone())
             }))
         }
     });
