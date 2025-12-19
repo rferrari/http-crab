@@ -39,6 +39,18 @@ const MAX_IN_FLIGHT: usize = 100;
 */
 const WORK_DELAY_MS: u64 = 5;
 
+fn render_metrics(metrics: &Metrics) -> String {
+    let in_flight = metrics.in_flight.load(Ordering::Relaxed);
+    let completed = metrics.completed.load(Ordering::Relaxed);
+
+    format!(
+        "http_in_flight {}\nhttp_requests_total {}\n",
+        in_flight,
+        completed
+    )
+}
+
+
 /*
     ===========================
     METRICS (ATOMIC STATE)
@@ -105,10 +117,15 @@ impl Drop for InFlightGuard {
     Everything inside runs concurrently for many requests.
 */
 async fn handler(
-    _req: Request<Body>,
+    req: Request<Body>,
     semaphore: Arc<Semaphore>,
     metrics: Metrics,
 ) -> Result<Response<Body>, Infallible> {
+    // Fast-path for metrics: no semaphore, no delay
+    if req.uri().path() == "/metrics" {
+        let body = render_metrics(&metrics);
+        return Ok(Response::new(Body::from(body)));
+    }
 
     /*
         --------------------------------
