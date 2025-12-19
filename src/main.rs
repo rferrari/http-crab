@@ -225,7 +225,11 @@ async fn main() {
         tokio::spawn(async move {
             let mut interval =
                 tokio::time::interval(std::time::Duration::from_secs(1));
+
             let mut last_completed = 0u64;
+            let mut last_logged_rps = 0u64;
+            let mut last_logged_in_flight = 0usize;
+            let mut last_saturated = false;
 
             loop {
                 interval.tick().await;
@@ -236,21 +240,29 @@ async fn main() {
                 let rps = completed - last_completed;
                 last_completed = completed;
 
-                /*
-                    If in_flight == MAX_IN_FLIGHT:
-                    - Server is fully utilized
-                    - Requests are queued
-                */
-                if in_flight == MAX_IN_FLIGHT {
-                    tracing::warn!("server saturated");
-                }
+                let saturated = in_flight == MAX_IN_FLIGHT;
 
-                tracing::info!(
-                    rps,
-                    in_flight,
-                    total_completed = completed,
-                    "server load"
-                );
+                let should_log =
+                    rps != last_logged_rps ||
+                    in_flight != last_logged_in_flight ||
+                    saturated != last_saturated;
+
+                if should_log {
+                    if saturated {
+                        tracing::warn!("server saturated");
+                    }
+
+                    tracing::info!(
+                        rps,
+                        in_flight,
+                        total_completed = completed,
+                        "server load"
+                    );
+
+                    last_logged_rps = rps;
+                    last_logged_in_flight = in_flight;
+                    last_saturated = saturated;
+                }
             }
         });
     }
