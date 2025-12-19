@@ -1,6 +1,7 @@
 use hyper::{
     service::{make_service_fn, service_fn},
-    Uri, Body, Request, Response, Server,
+    // Uri, 
+    Body, Request, Response, Server,
 };
 use std::{
     env,
@@ -100,39 +101,15 @@ impl Drop for InFlightGuard {
     }
 }
 
-fn parse_target() -> (Uri, SocketAddr) {
-    // Read URL from env
-    let uri: Uri = dbg!(
-        env::var("TARGET_URL")
-            .expect("TARGET_URL not set")
+fn parse_bind_addr() -> SocketAddr {
+    let addr: SocketAddr = env::var("BIND_ADDR")
+            .expect("BIND_ADDR not set")
             .parse()
-            .expect("TARGET_URL must be a valid URI")
-    );
+            .expect("BIND_ADDR must be a valid SocketAddr, e.g. 127.0.0.1:3000");
 
-    // Extract host
-    let host = uri
-        .host()
-        .expect("TARGET_URL must include a host");
-
-    // Extract port (or default based on scheme)
-    let port = uri.port_u16().unwrap_or_else(|| {
-        match uri.scheme_str() {
-            Some("https") => 443,
-            Some("http") => 80,
-            _ => panic!("Unsupported URI scheme"),
-        }
-    });
-
-    // Build SocketAddr
-    let addr: SocketAddr = format!("{host}:{port}")
-        .parse()
-        .expect("Invalid host or port");
-
-    dbg!(&addr);
-
-    (uri, addr)
+    dbg!(addr);
+    addr
 }
-
 
 fn render_metrics(metrics: &Metrics) -> String {
     let in_flight = metrics.in_flight.load(Ordering::Relaxed);
@@ -352,7 +329,7 @@ async fn main() {
         --------------------------------
     */
     // let addr = SocketAddr::from(([127, 0, 0, 1], 3000));
-    let (uri, addr) = parse_target();
+    let addr = parse_bind_addr();
 
     /*
         make_service_fn is called per connection.
@@ -374,7 +351,7 @@ async fn main() {
         }
     });
 
-    info!("listening on {}", uri);
+    info!("listening on {}", addr);
 
     let server = Server::bind(&addr).serve(make_svc);
 
