@@ -29,10 +29,10 @@ async fn main() {
     // We will clone it later because each task
     // needs its own owned copy.
     let uri: Uri = dbg!(
-        env::var("TARGET_URL")
-            .expect("TARGET_URL not set")
+        env::var("LOAD_TEST_TARGET_URL")
+            .expect("LOAD_TEST_TARGET_URL not set")
             .parse()
-            .expect("TARGET_URL must be a valid URI")
+            .expect("LOAD_TEST_TARGET_URL must be a valid URI")
     );
 
     // Configuration for the load test
@@ -46,7 +46,7 @@ async fn main() {
             .expect("CONCURRENCY must be a number")
     );
 
-    // 3️⃣ Read REQUESTS_PER_TASK from environment
+    // Read REQUESTS_PER_TASK from environment
     let requests_per_task: i32 = dbg!(
         env::var("REQUESTS_PER_TASK")
             .expect("REQUESTS_PER_TASK not set")
@@ -65,7 +65,7 @@ async fn main() {
     // We store JoinHandles here so we can wait for them later.
     let mut handles = Vec::new();
 
-    // 6️⃣ Spawn `concurrency` number of async tasks
+    // Spawn `concurrency` number of async tasks
     for _ in 0..concurrency {
         // Clone the Arc
         // This does NOT clone the HTTP client itself.
@@ -90,7 +90,7 @@ async fn main() {
         // may run the task on another thread
         // or after the current scope ends.
         handles.push(task::spawn(async move {
-            // 🔁 Each task sends multiple HTTP requests
+            // Each task sends multiple HTTP requests
             for _ in 0..requests_per_task {
                 // `client.get` takes ownership of `Uri`
                 // so we clone it for each request.
